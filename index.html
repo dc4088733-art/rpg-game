@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RPG Adventure Chronicles</title>
+    <style>
+        body { background-color: #090d16; color: #f1f5f9; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 15px; margin: 0; }
+        .game-box { max-width: 800px; width: 100%; display: grid; grid-template-columns: 1fr; gap: 15px; }
+        @media(min-width: 768px) { .game-box { grid-template-columns: 280px 1fr; } }
+        .panel { background-color: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 15px; box-sizing: border-box; }
+        .menu-screen { text-align: center; padding: 40px 20px; }
+        .log-box { background-color: #030712; border: 1px solid #1f2937; border-radius: 6px; height: 220px; overflow-y: auto; padding: 10px; font-family: monospace; font-size: 13px; line-height: 1.5; margin-bottom: 10px; }
+        .stat-line { display: flex; justify-content: space-between; margin: 6px 0; font-size: 14px; }
+        .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+        button { background: linear-gradient(180deg, #374151, #1f2937); color: #fff; border: 1px solid #4b5563; padding: 10px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px; width: 100%; }
+        button:hover { filter: brightness(1.2); }
+        .atk-btn { background: linear-gradient(180deg, #dc2626, #991b1b); border-color: #ef4444; }
+        .heal-btn { background: linear-gradient(180deg, #10b981, #047857); border-color: #34d399; }
+        .xp-bar, .hp-bar { background-color: #374151; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 4px; }
+        .xp-fill { background-color: #3b82f6; height: 100%; width: 0%; transition: width 0.2s; }
+        .hp-fill { background-color: #ef4444; height: 100%; width: 100%; transition: width 0.2s; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="startScreen" class="panel menu-screen game-box" style="display:block; max-width:500px;">
+    <h2>Choose Your Hero Class</h2>
+    <p style="color:#94a3b8; font-size:14px;">Select a destiny to begin your adventure.</p>
+    <button onclick="startGame('Warrior')" style="margin-bottom:10px;">⚔️ Warrior (+HP & Def)</button>
+    <button onclick="startGame('Rogue')" style="margin-bottom:10px;">🎯 Rogue (+Crit Chance)</button>
+    <button onclick="startGame('Mage')">🔮 Mage (+Spell Healing)</button>
+</div>
+
+<div id="gameScreen" class="game-box hidden">
+    <div class="panel">
+        <h3 id="heroName" style="margin-top:0; color:#3b82f6;">Hero</h3>
+        <div class="stat-line"><span>Level:</span><span id="txtLvl">1</span></div>
+        <div class="stat-line"><span>Gold:</span><span id="txtGold" style="color:#f59e0b;">0</span></div>
+        <div class="stat-line"><span>HP:</span><span id="txtHp">100/100</span></div>
+        <div class="hp-bar"><div id="barHp" class="hp-fill"></div></div>
+        <div class="stat-line" style="margin-top:10px;"><span>XP:</span><span id="txtXp">0/50</span></div>
+        <div class="xp-bar"><div id="barXp" class="xp-fill"></div></div>
+        <h4 style="margin:15px 0 5px 0; border-top:1px solid #1f2937; padding-top:10px;">Equipment</h4>
+        <div class="stat-line" style="font-size:12px; color:#94a3b8;"><span>Weapon:</span><span id="eqWeapon" style="color:#fff;">Rusty Sword</span></div>
+        <div class="stat-line" style="font-size:12px; color:#94a3b8;"><span>Armor:</span><span id="eqArmor" style="color:#fff;">Cloth Tunic</span></div>
+    </div>
+
+    <div class="panel" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+            <h3 style="margin-top:0;">Dungeon Combat Log</h3>
+            <div id="combatLog" class="log-box"></div>
+        </div>
+        <div>
+            <div id="exploreControls">
+                <button onclick="explore()">🥾 Venture Deeper into Dungeon</button>
+            </div>
+            <div id="combatControls" class="btn-grid hidden">
+                <button class="atk-btn" onclick="combatAction('attack')">⚔️ Attack</button>
+                <button class="heal-btn" onclick="combatAction('heal')">🧪 Heal</button>
+            </div>
+            <div id="reviveControls" class="hidden">
+                <button onclick="location.reload()">💀 You Died. Restart Adventure</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const monsters = [
+        { name: "Feral Goblin", hp: 25, maxHp: 25, atk: 6, xp: 20, gold: 8 },
+        { name: "Giant Spider", hp: 40, maxHp: 40, atk: 10, xp: 35, gold: 15 },
+        { name: "Dungeon Orc", hp: 75, maxHp: 75, atk: 15, xp: 60, gold: 30 },
+        { name: "Shadow Fiend", hp: 120, maxHp: 120, atk: 22, xp: 100, gold: 55 }
+    ];
+    const lootTable = {
+        weapons: ["Bronze Blade", "Steel Dagger", "Dungeon Slicer", "Mythril Greatsword"],
+        armor: ["Leather Vest", "Iron Mail", "Knight Plate", "Dragon Scale Mail"]
+    };
+    let player = { job: "", lvl: 1, hp: 100, maxHp: 100, baseAtk: 10, baseDef: 2, xp: 0, nextXp: 50, gold: 0, wepAtk: 0, armDef: 0 };
+    let activeEnemy = null;
+
+    function log(msg, color = "#f1f5f9") {
+        const box = document.getElementById("combatLog");
+        box.innerHTML += `<div style="color:${color}">${msg}</div>`;
+        box.scrollTop = box.scrollHeight;
+    }
+    function startGame(chosenClass) {
+        player.job = chosenClass;
+        if (chosenClass === "Warrior") { player.maxHp = 130; player.hp = 130; player.baseDef = 5; }
+        if (chosenClass === "Rogue") { player.baseAtk = 14; }
+        document.getElementById("heroName").innerText = `Level 1 ${chosenClass}`;
+        document.getElementById("startScreen").classList.add("hidden");
+        document.getElementById("gameScreen").classList.remove("hidden");
+        updateUi();
+        log(`⚔️ Adventure started as a noble ${chosenClass}!`, "#3b82f6");
+    }
+    function updateUi() {
+        document.getElementById("txtLvl").innerText = player.lvl;
+        document.getElementById("txtGold").innerText = player.gold;
+        document.getElementById("txtHp").innerText = `${player.hp}/${player.maxHp}`;
+        document.getElementById("barHp").style.width = `${(player.hp / player.maxHp) * 100}%`;
+        document.getElementById("txtXp").innerText = `${player.xp}/${player.nextXp}`;
+        document.getElementById("barXp").style.width = `${(player.xp / player.nextXp) * 100}%`;
+    }
+    function explore() {
+        let idx = Math.min(monsters.length - 1, Math.floor(Math.random() * (player.lvl)));
+        activeEnemy = { ...monsters[idx] };
+        log(`⚠️ Encountered a savage ${activeEnemy.name}!`, "#f59e0b");
+        document.getElementById("exploreControls").classList.add("hidden");
+        document.getElementById("combatControls").classList.remove("hidden");
+    }
+    function combatAction(action) {
+        if (player.hp <= 0 || !activeEnemy) return;
+        if (action === 'attack') {
+            let isCrit = player.job === "Rogue" && Math.random() < 0.35;
+            let dmg = Math.round((player.baseAtk + player.wepAtk) * (isCrit ? 2 : 1));
+            activeEnemy.hp -= dmg;
+            log(`⚔️ You hit ${activeEnemy.name} for ${dmg} damage!`, isCrit ? '#fbbf24' : '#f8fafc');
+        } else {
+            let healAmount = player.job === "Mage" ? 35 : 20;
+            player.hp = Math.min(player.maxHp, player.hp + healAmount);
+            log(`🧪 You heal for ${healAmount} HP.`, "#10b981");
+        }
+        if (activeEnemy.hp <= 0) {
+            log(`🎉 Victory! Killed ${activeEnemy.name}. +${activeEnemy.xp} XP, +${activeEnemy.gold} Gold.`, "#4ade80");
+            player.gold += activeEnemy.gold; addXp(activeEnemy.xp); rollLoot(); activeEnemy = null;
+            document.getElementById("combatControls").classList.add("hidden");
+            document.getElementById("exploreControls").classList.remove("hidden");
+            updateUi(); return;
+        }
+        let enemyDmg = Math.max(1, Math.round(activeEnemy.atk - (player.baseDef + player.armDef)));
+        player.hp -= enemyDmg; log(`💥 ${activeEnemy.name} hits you for ${enemyDmg} damage.`, "#f87171");
+        if (player.hp <= 0) {
+            player.hp = 0; log(`💀 You died... legacy reset.`, "#ef4444");
+            document.getElementById("combatControls").classList.add("hidden");
+            document.getElementById("reviveControls").classList.remove("hidden");
+        }
+        updateUi();
+    }
+    function addXp(amount) {
+        player.xp += amount;
+        if (player.xp >= player.nextXp) {
+            player.xp -= player.nextXp; player.lvl++; player.nextXp = Math.round(player.nextXp * 1.5);
+            player.maxHp += 15; player.hp = player.maxHp; player.baseAtk += 3; player.baseDef += 1;
+            log(`🌟 LEVEL UP! Reached Level ${player.lvl}!`, "#a855f7");
+            document.getElementById("heroName").innerText = `Level ${player.lvl} ${player.job}`;
+        }
+    }
+    function rollLoot() {
+        if (Math.random() > 0.40) return;
+        let type = Math.random() > 0.5 ? 'weapon' : 'armor', rollTier = Math.min(3, Math.floor(Math.random() * player.lvl));
+        if (type === 'weapon') {
+            let newWepAtk = (rollTier + 1) * 6;
+            if (newWepAtk > player.wepAtk) {
+                player.wepAtk = newWepAtk; document.getElementById("eqWeapon").innerText = `${lootTable.weapons[rollTier]} (+${newWepAtk} ATK)`;
+                log(`🎁 Equipped: ${lootTable.weapons[rollTier]}!`, "#c084fc");
+            }
+        } else {
+            let newArmDef = (rollTier + 1) * 3;
+            if (newArmDef > player.armDef) {
+                player.armDef = newArmDef; document.getElementById("eqArmor").innerText = `${lootTable.armor[rollTier]} (+${newArmDef} DEF)`;
+                log(`🎁 Equipped: ${lootTable.armor[rollTier]}!`, "#c084fc");
+            }
+        }
+    }
+</script>
+</body>
+</html>
